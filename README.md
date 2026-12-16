@@ -1,3 +1,7 @@
+# ESP32-S3 port
+
+This fork adds an ESP32-S3 based CH32V003 programmer in [`esp32s3/`](esp32s3/README.md): how to wire an ESP32-S3 DevKitC to a CH32V003, the programmer firmware patch, and scripts to flash a target. The original PicoRVD (RP2040) code below is unchanged.
+
 # PicoRVD 
 
 This repo contains a GDB-compatible remote debug interface for the RISC-V based CH32V003 series of chips by WinChipHead.

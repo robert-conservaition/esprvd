@@ -1,0 +1,59 @@
+--- a/minichlink/pgm-esp32s2-ch32xx.c
++++ b/minichlink/pgm-esp32s2-ch32xx.c
+@@ -452,6 +452,37 @@
+ 	ESPFlushLLCommands( dev );
+ 
+ retry:
++	if( getenv( "FUNPROG_STAGE" ) )
++	{
++		// ESP32-S3 port: USB OUT reports over 64 bytes lose their second
++		// packet, so send the page in two 32-byte pieces, then program it.
++		int h, k;
++		for( h = 0; h < 2; h++ )
++		{
++			Write2LE( eps, 0x14fe );
++			Write1( eps, h*32 );
++			Write1( eps, 32 );
++			for( k = 0; k < 32; k++ ) Write1( eps, data[h*32+k] );
++			ESPFlushLLCommands( dev );
++		}
++		Write2LE( eps, 0x15fe );
++		Write4LE( eps, address_to_write );
++		Write1( eps, 1 );
++		InternalMarkMemoryNotErased( (struct InternalState*)eps->internal, address_to_write );
++		int stimeout = 0;
++		do
++		{
++			eps->replysize = 2;
++			ESPFlushLLCommands( dev );
++			if( ++stimeout > 1000 ) { fprintf( stderr, "Error: Timed out staged write\n" ); return -49; }
++		} while( eps->replylen < 2 );
++		if( eps->replybuffer[1] )
++		{
++			fprintf( stderr, "Error: staged write code %d\n", (char)eps->replybuffer[1] );
++			if( writeretry++ < 10 ) goto retry;
++		}
++		return (char)eps->replybuffer[1];
++	}
+ 	if( (eps->dev_version >= 0x500) && InternalIsMemoryErased( (struct InternalState*)eps->internal, address_to_write ) )
+ 	{
+ 		Write2LE( eps, 0x12fe );
+@@ -1596,6 +1627,9 @@
+ 	{
+ 		eps->commandbuffersize = 255;
+ 		eps->replybuffersize = 255;
++		// ESP32-S3 port: feature reports longer than one 64-byte USB packet
++		// arrive corrupted, so keep every command report within 64 bytes.
++		if( getenv( "FUNPROG_SMALL" ) ) eps->commandbuffersize = 62;
+ 		eps->programmer_type = PROGRAMMER_TYPE_ESP32S2;
+ 	}
+ 	else if( !!( hd = hid_open( 0x1206, 0x5D10, L"RVSWDIO003-01") ) )
+@@ -1655,7 +1689,7 @@
+ 	MCF.ReadWord = ESPReadWord;
+ 	MCF.WaitForFlash = ESPWaitForFlash;
+ 	MCF.WaitForDoneOp = ESPWaitForDoneOp;
+-	MCF.BlockWrite64 = ESPBlockWrite64;
++	if( !getenv( "FUNPROG_NO_BLOCK" ) ) MCF.BlockWrite64 = ESPBlockWrite64;
+ 	MCF.ReadBinaryBlob = ESPReadBinaryBlob;
+ 	MCF.ReadAllCPURegisters = ESPReadAllCPURegisters;
+ #endif

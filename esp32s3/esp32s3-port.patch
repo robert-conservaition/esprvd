@@ -1,0 +1,767 @@
+diff --git a/ch32v003programmer/main/CMakeLists.txt b/ch32v003programmer/main/CMakeLists.txt
+index 1b5cc07..c734fb5 100644
+--- a/ch32v003programmer/main/CMakeLists.txt
++++ b/ch32v003programmer/main/CMakeLists.txt
+@@ -1,6 +1,6 @@
+-idf_component_register(SRCS "main.c" "advanced_usb_control.c" "programmer.c" "rgb.c"
++idf_component_register(SRCS "main.c" "advanced_usb_control.c" "programmer.c"
+                     INCLUDE_DIRS "."
+-                    REQUIRES driver esp_tinyusb tinyusb spi_flash ulp efuse led_strip nvs_flash)
++                    REQUIRES driver esp_tinyusb tinyusb spi_flash ulp efuse nvs_flash)
+ 
+ set_source_files_properties(programmer.c PROPERTIES COMPILE_FLAGS -Wno-error=unused-label)
+ 
+diff --git a/ch32v003programmer/main/bitbang_rvswdio_esp32s2.h b/ch32v003programmer/main/bitbang_rvswdio_esp32s2.h
+index f2ac755..afae2a1 100644
+--- a/ch32v003programmer/main/bitbang_rvswdio_esp32s2.h
++++ b/ch32v003programmer/main/bitbang_rvswdio_esp32s2.h
+@@ -1,10 +1,7 @@
+ #ifndef BITBANG_RVSWDIO_ESP32S2_H
+ #define BITBANG_RVSWDIO_ESP32S2_H
+ 
+-#define SWDIO_T1 5
+-#define SWDIO_T2 10
+-#define SWDIO_T3 20
+-#define SWDIO_T4 40
++// SWDIO_T1..T4 are defined in funprog_port.h.
+ #define SWD_T1 10
+ #define SWD_T2 17 // Used for CH591/2 and CH571/3
+ #define SWD_T3 35 // Used for init and for CH32V103
+@@ -29,9 +26,9 @@ static inline void Send1BitSWIO( struct SWIOState * state )
+ 	// Low for a nominal period of time.
+ 	// High for a nominal period of time.
+ 
+-	GPIO.out_w1tc = state->pinmaskD;
++	SWIO_OUT_LO();
+ 	PrecDelay( SWDIO_T2 );
+-	GPIO.out_w1ts = state->pinmaskD;
++	SWIO_OUT_HI();
+ 	PrecDelay( SWDIO_T2 );
+ }
+ 
+@@ -40,9 +37,9 @@ static inline void Send0BitSWIO( struct SWIOState * state )
+ 	// Low for a LONG period of time.
+ 	// High for a nominal period of time.
+ 	// int longwait = state->t1coeff*4;
+-	GPIO.out_w1tc = state->pinmaskD;
++	SWIO_OUT_LO();
+ 	PrecDelay( SWDIO_T4 );
+-	GPIO.out_w1ts = state->pinmaskD;
++	SWIO_OUT_HI();
+ 	PrecDelay( SWDIO_T2 );
+ }
+ 
+@@ -60,10 +57,10 @@ static inline int ReadBitSWIO( struct SWIOState * state )
+ 	int timeout = 0;
+ 	int ret = 0;
+ 	// int medwait = t1coeff * 2;
+-	GPIO.out_w1tc = pinmaskD;
++	SWIO_OUT_LO();
+ 	PrecDelay( SWDIO_T2 );
+ 	GPIO.enable_w1tc = pinmaskD;
+-	GPIO.out_w1ts = pinmaskD;
++	SWIO_OUT_HI();
+ #ifdef R_GLITCH_HIGH
+ 	// int halfwait = t1coeff / 2;
+ 	PrecDelay( SWDIO_T1 );
+@@ -73,7 +70,7 @@ static inline int ReadBitSWIO( struct SWIOState * state )
+ #else
+ 	PrecDelay( SWDIO_T3 );
+ #endif
+-	ret = GPIO.in;
++	ret = SWIO_IN_MASK(pinmaskD);
+ 
+ #ifdef R_GLITCH_HIGH
+ 	if( !(ret & pinmaskD) )
+@@ -86,7 +83,7 @@ static inline int ReadBitSWIO( struct SWIOState * state )
+ #endif
+ 	for( timeout = 0; timeout < MAX_IN_TIMEOUT; timeout++ )
+ 	{
+-		if( GPIO.in & pinmaskD )
++		if( SWIO_IN_MASK(pinmaskD) )
+ 		{
+ 			GPIO.enable_w1ts = pinmaskD;
+ 			// int fastwait = t1coeff / 2;
+@@ -111,9 +108,9 @@ static inline void SendBitRVSWD( struct SWIOState * state, int val )
+ 	// SWC is HIGH
+ 	GPIO.out_w1tc = pinmaskC;
+ 	if( val )
+-		GPIO.out_w1ts = pinmaskD;
++		SWIO_OUT_HI();
+ 	else
+-		GPIO.out_w1tc = pinmaskD;
++		SWIO_OUT_LO();
+ 	GPIO.enable_w1ts = pinmaskD;
+ 	PrecDelay( t1coeff );
+ 	GPIO.out_w1ts = pinmaskC;
+@@ -128,9 +125,9 @@ static inline int ReadBitRVSWD( struct SWIOState * state )
+   
+ 	GPIO.enable_w1tc = pinmaskD;
+ 	GPIO.out_w1tc = pinmaskC;
+-	GPIO.out_w1ts = pinmaskD;
++	SWIO_OUT_HI();
+ 	PrecDelay( t1coeff );
+-	int r = !!(GPIO.in & pinmaskD);
++	int r = !!(SWIO_IN_MASK(pinmaskD));
+ 	GPIO.out_w1ts = pinmaskC;
+ 	PrecDelay( t1coeff );
+ 	return r;
+@@ -143,12 +140,12 @@ static void SWDStop( struct SWIOState * state )
+ 
+ 	GPIO.out_w1tc = pinmaskC;
+ 	PrecDelay( SWD_T4 );
+-	GPIO.out_w1tc = pinmaskD;
++	SWIO_OUT_LO();
+ 	GPIO.enable_w1ts = pinmaskD;
+ 	PrecDelay( SWD_T4 );
+ 	GPIO.out_w1ts = pinmaskC;
+ 	PrecDelay( SWD_T4 );
+-	GPIO.out_w1ts = pinmaskD;
++	SWIO_OUT_HI();
+ 
+ 	esp_rom_delay_us(2); // Sometimes 2 is too short.
+ 	EnableISR();
+@@ -190,7 +187,7 @@ static void SWDLongOP( struct SWIOState * state, uint8_t reg, uint32_t * value,
+ 	uint32_t mask;
+ 	// Start
+ 	// funDigitalWriteMask( PIN_SWD_MASK, 0 );
+-	GPIO.out_w1tc = state->pinmaskD;
++	SWIO_OUT_LO();
+ 	PrecDelay( SWD_T4 );
+ 
+ 	for( mask = 1<<6; mask; mask >>= 1 )
+@@ -241,7 +238,7 @@ static void MCFWriteReg32( struct SWIOState * state, uint8_t command, uint32_t v
+ 
+ 	GPIO.out_w1ts = pinmaskC;
+ 	GPIO.enable_w1ts = pinmaskC;
+-	GPIO.out_w1ts = pinmaskD;
++	SWIO_OUT_HI();
+ 	GPIO.enable_w1ts = pinmaskD;
+ 	// FUN_PRINTF_DEBUG( "CO: (%08x=>%08x) %08x %08x %d %d\n", command, value, pinmaskD, pinmaskC, t1coeff, state->opmode );
+ 	if( state->opmode == 1 )
+@@ -265,13 +262,13 @@ static void MCFWriteReg32( struct SWIOState * state, uint8_t command, uint32_t v
+ 				Send0BitSWIO( state );
+ 		}
+ 		EnableISR();
+-		esp_rom_delay_us(8); // Sometimes 2 is too short.
++		esp_rom_delay_us(SWIO_GAP_US); // Sometimes 2 is too short.
+ 	}
+ 	else if( state->opmode == 2 )
+ 	{
+ 		DisableISR();
+ 		uint32_t mask;
+-		GPIO.out_w1tc = pinmaskD;
++		SWIO_OUT_LO();
+ 		PrecDelay( SWD_T4 );
+ 		int parity = 1;
+ 		for( mask = 1<<6; mask; mask >>= 1 )
+@@ -316,7 +313,7 @@ static int MCFReadReg32( struct SWIOState * state, uint8_t command, uint32_t * v
+ 
+ 	GPIO.out_w1ts = pinmaskC;
+ 	GPIO.enable_w1ts = pinmaskC;
+-	GPIO.out_w1ts = pinmaskD;
++	SWIO_OUT_HI();
+ 	GPIO.enable_w1ts = pinmaskD;
+ 
+ 	if( state->opmode == 1 )
+@@ -348,13 +345,13 @@ static int MCFReadReg32( struct SWIOState * state, uint8_t command, uint32_t * v
+ 		}
+ 		*value = rval;
+ 		EnableISR();
+-		esp_rom_delay_us(8); // Sometimes 2 is too short.
++		esp_rom_delay_us(SWIO_GAP_US); // Sometimes 2 is too short.
+ 	}
+ 	else if( state->opmode == 2 )
+ 	{
+ 		DisableISR();
+ 		int mask;
+-		GPIO.out_w1tc = pinmaskD;
++		SWIO_OUT_LO();
+ 		PrecDelay( SWD_T4 );
+ 		int parity = 0;
+ 		for( mask = 1<<6; mask; mask >>= 1 )
+@@ -417,7 +414,12 @@ static int MCFReadReg32( struct SWIOState * state, uint8_t command, uint32_t * v
+ 
+ static inline void ConfigureIOForRVSWIO(struct SWIOState * state)
+ {
+-  return;
++  // Reset the target debug module with an 8 us low pulse, as PicoRVD does.
++  GPIO.enable_w1ts = state->pinmaskD;
++  SWIO_OUT_LO();
++  esp_rom_delay_us( 8 );
++  SWIO_OUT_HI();
++  esp_rom_delay_us( 10 );
+ }
+ 
+ static inline void ConfigureIOForRVSWD(struct SWIOState * state)
+@@ -445,4 +447,177 @@ static void SetProtocolSpeed( struct SWIOState * state, enum ProtocolSpeed speed
+ 	state->protocol_speed = speed;
+ }
+ 
++static void MeasureTiming( void )
++{
++		// Measure CPU cycles: 100 GPIO write pairs, and PrecDelay(T2), PrecDelay(T4).
++				uint32_t pm = (1<<SWIO_PIN), a, b, c, d, e;
++		portDISABLE_INTERRUPTS();
++		a = esp_cpu_get_cycle_count();
++		for( int i = 0; i < 100; i++ ) { SWIO_OUT_LO(); SWIO_OUT_HI(); }
++		b = esp_cpu_get_cycle_count();
++		PrecDelay( SWDIO_T2 );
++		c = esp_cpu_get_cycle_count();
++		PrecDelay( SWDIO_T4 );
++		d = esp_cpu_get_cycle_count();
++		volatile uint32_t r = SWIO_IN(); (void)r;
++		e = esp_cpu_get_cycle_count();
++		portENABLE_INTERRUPTS();
++		uprintf( "MEAS: 200 writes %u cyc, PrecDelay(T2=%d) %u cyc, PrecDelay(T4=%d) %u cyc, 1 read %u cyc\n", (unsigned)(b-a), SWDIO_T2, (unsigned)(c-b), SWDIO_T4, (unsigned)(d-c), (unsigned)(e-d) );
++}
++
++static void ProbeLine( void )
++{
++	// Measure the SWIO line: drive low, release, and time the rise through
++	// the pull-up. Then drive high, release, and check that it stays high.
++	uint32_t pm = 1<<SWIO_PIN, t0, t1 = 0, lo_read, hi_read;
++	portDISABLE_INTERRUPTS();
++	GPIO.enable_w1ts = pm;
++	SWIO_OUT_LO();
++	esp_rom_delay_us( 20 );
++	lo_read = SWIO_IN();
++	GPIO.enable_w1tc = pm;
++	t0 = esp_cpu_get_cycle_count();
++	while( !SWIO_IN() ) { t1 = esp_cpu_get_cycle_count(); if( t1 - t0 > 240*50 ) break; }
++	t1 = esp_cpu_get_cycle_count();
++	SWIO_OUT_HI();
++	GPIO.enable_w1ts = pm;
++	esp_rom_delay_us( 20 );
++	GPIO.enable_w1tc = pm;
++	esp_rom_delay_us( 20 );
++	hi_read = SWIO_IN();
++	GPIO.enable_w1ts = pm;
++	portENABLE_INTERRUPTS();
++	uprintf( "PROBE: driven-low reads %lu, rise after release %lu ns (cap at 50000), released-high reads %lu\n",
++		(unsigned long)lo_read, (unsigned long)((t1-t0)*1000/240), (unsigned long)hi_read );
++}
++
++static void CaptureRead( struct SWIOState * state, uint8_t command )
++{
++	// Send a SWIO read of <command>, then for each of the 32 reply bits:
++	// drive low T2, release, and sample the line 64 times. Record how
++	// many samples were low and the index of the last low sample.
++	static uint8_t lows[32], last[32];
++	int pinmaskD = state->pinmaskD;
++	SWIO_OUT_HI();
++	GPIO.enable_w1ts = pinmaskD;
++	DisableISR();
++	Send1BitSWIO( state );
++	for( uint32_t mask = 1<<6; mask; mask >>= 1 )
++	{
++		if( command & mask ) Send1BitSWIO( state ); else Send0BitSWIO( state );
++	}
++	Send0BitSWIO( state );
++	for( int b = 0; b < 32; b++ )
++	{
++		SWIO_OUT_LO();
++		PrecDelay( SWDIO_T2 );
++		GPIO.enable_w1tc = pinmaskD;
++		SWIO_OUT_HI();
++		int lc = 0, li = 0;
++		for( int k = 0; k < 64; k++ )
++		{
++			if( !SWIO_IN() ) { lc++; li = k; }
++		}
++		lows[b] = lc; last[b] = li;
++		GPIO.enable_w1ts = pinmaskD;
++		PrecDelay( SWDIO_T2 );
++	}
++	EnableISR();
++	char buf[200]; int n = 0;
++	for( int b = 0; b < 32; b++ ) n += sprintf( buf+n, "%d/%d ", lows[b], last[b] );
++	uprintf( "CAP %02x lows/last: %s\n", command, buf );
++}
++
++static void DoCaptureCmd( void )
++{
++	static struct SWIOState cs;
++	memset( &cs, 0, sizeof(cs) );
++	cs.pinmaskD = 1<<SWIO_PIN; cs.pinmaskC = 1<<SWCLK_PIN; cs.opmode = 1;
++	MCFWriteReg32( &cs, 0x7e, 0x5aa50400 );
++	MCFWriteReg32( &cs, 0x7d, 0x5aa50400 );
++	MCFWriteReg32( &cs, 0x10, 1 );
++	CaptureRead( &cs, 0x7d );
++	CaptureRead( &cs, 0x11 );
++}
++
++#include "driver/rmt_rx.h"
++static rmt_channel_handle_t cap_rx;
++static volatile int cap_done, cap_n;
++static rmt_symbol_word_t cap_sym[64];
++static bool IRAM_ATTR CapDone( rmt_channel_handle_t ch, const rmt_rx_done_event_data_t *e, void *u )
++{
++	cap_n = e->num_symbols; cap_done = 1; return false;
++}
++
++static void DoAnalyze( void )
++{
++	// Record the SWIO line with the RMT peripheral during a read of DMCFGR.
++	if( !cap_rx )
++	{
++		uint32_t outsel = GPIO.func_out_sel_cfg[SWIO_PIN].val;
++		uint32_t iomux = REG_READ( IO_MUX_REG(SWIO_PIN) );
++		rmt_rx_channel_config_t cfg = {
++			.gpio_num = SWIO_PIN, .clk_src = RMT_CLK_SRC_DEFAULT,
++			.resolution_hz = 80000000, .mem_block_symbols = 64,
++		};
++		esp_err_t r = rmt_new_rx_channel( &cfg, &cap_rx );
++		rmt_rx_event_callbacks_t cbs = { .on_recv_done = CapDone };
++		rmt_rx_register_event_callbacks( cap_rx, &cbs, 0 );
++		rmt_enable( cap_rx );
++		GPIO.func_out_sel_cfg[SWIO_PIN].val = outsel;
++		REG_WRITE( IO_MUX_REG(SWIO_PIN), iomux );
++		GPIO.enable_w1ts = 1<<SWIO_PIN;
++		uprintf( "RMT setup %d\n", r );
++	}
++	static struct SWIOState cs;
++	memset( &cs, 0, sizeof(cs) );
++	cs.pinmaskD = 1<<SWIO_PIN; cs.pinmaskC = 1<<SWCLK_PIN; cs.opmode = 1;
++	MCFWriteReg32( &cs, 0x7e, 0x5aa50400 );
++	MCFWriteReg32( &cs, 0x7d, 0x5aa50400 );
++	MCFWriteReg32( &cs, 0x10, 1 );
++	rmt_receive_config_t rc = { .signal_range_min_ns = 20, .signal_range_max_ns = 3000 };
++	cap_done = 0;
++	rmt_receive( cap_rx, cap_sym, sizeof(cap_sym), &rc );
++	esp_rom_delay_us( 20 );
++	uint32_t v = 0;
++	MCFReadReg32( &cs, 0x7d, &v );
++	for( int k = 0; k < 100 && !cap_done; k++ ) esp_rom_delay_us( 100 );
++	uprintf( "ANA DMCFGR=%08lx done=%d n=%d\n", (unsigned long)v, cap_done, cap_n );
++	char buf[220]; int n = 0;
++	for( int k = 0; k < cap_n; k++ )
++	{
++		n += sprintf( buf+n, "%c%d %c%d ", cap_sym[k].level0?'H':'L', cap_sym[k].duration0, cap_sym[k].level1?'H':'L', cap_sym[k].duration1 );
++		if( n > 180 || k == cap_n-1 ) { uprintf( "ANA %s\n", buf ); n = 0; esp_rom_delay_us( 2000 ); }
++	}
++}
++
++static void DoCatch( void )
++{
++	// Power-cycle the target from VDD3V3_EN_PIN and send halt requests from
++	// the first microseconds after power-up, before user code can take pin 8.
++	static struct SWIOState cs;
++	memset( &cs, 0, sizeof(cs) );
++	cs.pinmaskD = 1<<SWIO_PIN; cs.pinmaskC = 1<<SWCLK_PIN; cs.opmode = 1;
++	uint32_t pm = (1<<VDD3V3_EN_PIN) | (1<<VDD5V_EN_PIN);
++	GPIO.out_w1tc = pm;
++	SWIO_OUT_LO();
++	GPIO.enable_w1ts = cs.pinmaskD;
++	esp_rom_delay_us( 300000 );
++	SWIO_OUT_HI();
++	GPIO.out_w1ts = pm;
++	uint32_t t0 = esp_cpu_get_cycle_count();
++	int n = 0;
++	while( (uint32_t)(esp_cpu_get_cycle_count() - t0) < 240u*100000u )
++	{
++		MCFWriteReg32( &cs, 0x7e, 0x5aa50400 );
++		MCFWriteReg32( &cs, 0x7d, 0x5aa50400 );
++		MCFWriteReg32( &cs, 0x10, 0x80000001 );
++		MCFWriteReg32( &cs, 0x10, 0x80000001 );
++		n++;
++	}
++	uint32_t st = 0;
++	int r = MCFReadReg32( &cs, 0x11, &st );
++	uprintf( "CATCH loops=%d r=%d DMSTATUS=%08lx\n", n, r, (unsigned long)st );
++}
++
+ #endif
+diff --git a/ch32v003programmer/main/funprog_config.h b/ch32v003programmer/main/funprog_config.h
+index 1b786b3..ade1a7a 100644
+--- a/ch32v003programmer/main/funprog_config.h
++++ b/ch32v003programmer/main/funprog_config.h
+@@ -2,8 +2,8 @@
+ #define FUNPROG_CONFIG_H
+ 
+ #define HW_VERSION               2
+-#define ENABLE_RGB               1
+-#define USE_CDC_UART             1
++#define ENABLE_RGB               0
++#define USE_CDC_UART             0
+ #define OLD_SWD_SUPPORT          1
+ 
+ #define DEBUG_PRINT              1
+@@ -12,13 +12,13 @@
+ #define CH5xx_EEPROM             1
+ #define CH5xx_OPTIONS            1
+ #define CH5xx_UNLOCK             1
+-#define UPDI_SUPPORT             1
++#define UPDI_SUPPORT             0
+ #define USB_HID_INTERFACE        1
+ #define USB_VENDOR_INTERFACE     0
+ #define WEBSOCKET_INTERFACE      0
+ #define WEB_INTERFACE            0
+ #define BLE_INTERFACE            0
+-#define MCO_FUNCTION             1
++#define MCO_FUNCTION             0
+ 
+ #define PROGRAMMER_TYPE_UNKNOWN  0
+ #define PROGRAMMER_TYPE_ESP32S2  1
+diff --git a/ch32v003programmer/main/funprog_port.h b/ch32v003programmer/main/funprog_port.h
+index 0e4bb41..c0c6d4f 100644
+--- a/ch32v003programmer/main/funprog_port.h
++++ b/ch32v003programmer/main/funprog_port.h
+@@ -1,5 +1,41 @@
+ #ifndef FUNPROG_PORT_H
+ #define FUNPROG_PORT_H
++#include "esp_rom_sys.h"
++#include "esp_cpu.h"
++#include "soc/rtc_cntl_reg.h"
++static void MeasureTiming( void );
++static void ProbeLine( void );
++static void DoCaptureCmd( void );
++static void DoAnalyze( void );
++static void DoCatch( void );
++
++// SWIO pin access. On the ESP32-S3, normal GPIO register writes take about
++// 15 CPU cycles (62 ns) and reads about 24, which is too slow to sample the
++// CH32V003 reply. The S3 "dedicated GPIO" CPU instructions take 1 cycle, so
++// the SWIO level goes through dedicated GPIO channel 0 (set up in
++// sandbox_main). Output enable still uses the GPIO enable register.
++#if CONFIG_IDF_TARGET_ESP32S3
++#include "hal/dedic_gpio_cpu_ll.h"
++#define SWIO_OUT_HI()  dedic_gpio_cpu_ll_write_mask( 1, 1 )
++#define SWIO_OUT_LO()  dedic_gpio_cpu_ll_write_mask( 1, 0 )
++#define SWIO_IN()      ( dedic_gpio_cpu_ll_read_in() & 1 )
++#else
++#define SWIO_OUT_HI()  ( GPIO.out_w1ts = 1<<SWIO_PIN )
++#define SWIO_OUT_LO()  ( GPIO.out_w1tc = 1<<SWIO_PIN )
++#define SWIO_IN()      ( !!( GPIO.in & (1<<SWIO_PIN) ) )
++#endif
++#define SWIO_IN_MASK(m) ( SWIO_IN() ? (m) : 0 )
++
++// SWIO timing in PrecDelay loops. Variables, not constants, so that the
++// ESP32-S3 port can tune them at run time: minichlink -X t<T1>:<T2>:<T3>:<T4>
++// (the S3 GPIO writes are slower than on the S2).
++static volatile int SWDIO_T1 = 10;
++static volatile int SWDIO_T2 = 10;
++static volatile int SWDIO_T3 = 12;
++static volatile int SWDIO_T4 = 48;
++// SWIO pad drive strength 0..3 (5, 10, 20, 40 mA). 40 mA got no reply on the tested target; 10 mA works.
++static volatile int SWIO_DRV = 1;
++static volatile int SWIO_GAP_US = 30;
+ 
+ #if DEBUG_PRINT
+ #define FUN_PRINTF_DEBUG(format, args...) uprintf(format, ##args)
+@@ -12,17 +48,17 @@
+ 
+ #define POWER_SETUP REG_WRITE( IO_MUX_REG(SWCLK_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S ); \
+                     REG_WRITE( IO_MUX_REG(SWCLK_PU_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S ); \
+-                    REG_WRITE( IO_MUX_REG(SWIO_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S ); \
++                    REG_WRITE( IO_MUX_REG(SWIO_PIN), PIN_FUNC_GPIO<<MCU_SEL_S | 1<<FUN_IE_S | 1<<FUN_PU_S | SWIO_DRV<<FUN_DRV_S ); \
+                     REG_WRITE( IO_MUX_REG(SWIO_PU_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S );
+ 
+ #define POWER_ON do {GPIO.out_w1ts = pinmaskpower; \
+ 					       GPIO.enable_w1ts = pinmaskpower; \
+ 					       GPIO.enable_w1ts = state.pinmaskD; \
+ 					       GPIO.enable_w1ts = state.pinmaskC; \
+-					       GPIO.out_w1ts = state.pinmaskD;} while(0)
++					       SWIO_OUT_HI();} while(0)
+ 
+ #define POWER_OFF do {gpio_matrix_out( GPIO_NUM(MULTI2_PIN), 254, 1, 0 ); \
+-					        GPIO.out_w1tc = state.pinmaskD; \
++					        SWIO_OUT_LO(); \
+ 					        GPIO.out_w1tc = state.pinmaskC; \
+ 					        GPIO.enable_w1ts = state.pinmaskD; \
+ 					        GPIO.enable_w1ts = state.pinmaskC; \
+@@ -80,6 +116,35 @@ extern void enable_uart(uint8_t enable);
+ 
+ static void VendorCommand( const char* buffer, int len )
+ {
++	if( len >= 1 && buffer[0] == 'R' )
++	{
++		// Reboot the programmer into the ROM download mode, for esptool.
++		REG_WRITE( RTC_CNTL_OPTION1_REG, RTC_CNTL_FORCE_DOWNLOAD_BOOT );
++		esp_rom_software_reset_system();
++		return;
++	}
++	if( len >= 1 && buffer[0] == 'p' ) { ProbeLine(); return; }
++	if( len >= 1 && buffer[0] == 'c' ) { DoCaptureCmd(); return; }
++	if( len >= 1 && buffer[0] == 'a' ) { DoAnalyze(); return; }
++	if( len >= 1 && buffer[0] == 'h' ) { DoCatch(); return; }
++	if( len >= 1 && buffer[0] == 'm' )
++	{
++		MeasureTiming();
++		return;
++	}
++	if( len > 1 && buffer[0] == 't' )
++	{
++		// Set SWIO timing: t<T1>:<T2>:<T3>:<T4>
++		char tb[64]; int n = len-1 < 63 ? len-1 : 63;
++		memcpy( tb, buffer+1, n ); tb[n] = 0;
++		int v[5] = { SWDIO_T1, SWDIO_T2, SWDIO_T3, SWDIO_T4, SWIO_DRV };
++		char * p = strtok( tb, ":" );
++		for( int i = 0; p && i < 5; i++, p = strtok( NULL, ":" ) ) v[i] = atoi( p );
++		SWDIO_T1 = v[0]; SWDIO_T2 = v[1]; SWDIO_T3 = v[2]; SWDIO_T4 = v[3]; SWIO_DRV = v[4] & 3;
++		if( p ) SWIO_GAP_US = atoi( p );
++		FUN_PRINTF_DEBUG( "SWIO timing T1=%d T2=%d T3=%d T4=%d DRV=%d\n", SWDIO_T1, SWDIO_T2, SWDIO_T3, SWDIO_T4, SWIO_DRV );
++		return;
++	}
+ 	if( len > 1 && (buffer[0] == 'u' || buffer[0] == 'U') )
+ 	{
+ 		uint8_t state = 0;
+diff --git a/ch32v003programmer/main/main.c b/ch32v003programmer/main/main.c
+index cc7954e..029c3db 100644
+--- a/ch32v003programmer/main/main.c
++++ b/ch32v003programmer/main/main.c
+@@ -7,7 +7,9 @@
+ #include "advanced_usb_control.h"
+ #include "esp_task_wdt.h"
+ #include "esp_log.h"
++#if CONFIG_IDF_TARGET_ESP32S2
+ #include "soc/dedic_gpio_reg.h"
++#endif
+ #include "driver/gpio.h"
+ #include "soc/soc.h"
+ #include "soc/system_reg.h"
+@@ -99,7 +101,7 @@ static const char* hid_string_descriptor[7] = {
+ 	// array of pointer to string descriptors
+ 	(char[]){0x09, 0x04},                 // 0: is supported language is English (0x0409)
+ 	"CNLohr",                             // 1: Manufacturer
+-	"ESP32-S2 CH32V003Programmer",        // 2: Product
++	CONFIG_IDF_TARGET_ESP32S3 ? "ESP32-S3 CH32V003Programmer" : "ESP32-S2 CH32V003Programmer", // 2: Product
+ 	"s2-ch32xx-pgm-v5",                   // 3: Serials, overwritten with chip ID
+ 	"CNLohr ESP32-S2 CH32V003Programmer", // 4: HID
+ 
+@@ -446,7 +448,6 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id,
+ 
+ void tud_hid_set_report_cb(uint8_t instance, uint8_t report_id, hid_report_type_t report_type __attribute__((unused)), uint8_t const* buffer, uint16_t bufsize)
+ {
+-	// uprintf( "tud_hid_set_report_cb %02x %d\n", report_id, bufsize );
+ 	if ((report_id == 0xaa || report_id == 0xab || report_id == 0xac || report_id == 0xad || report_id == 0xae) && advancedUsbHandler)
+ 	{
+ 		advancedUsbHandler((uint8_t*)buffer - 1, bufsize + 1, 0);
+diff --git a/ch32v003programmer/main/programmer.c b/ch32v003programmer/main/programmer.c
+index 263e5b8..b01134e 100644
+--- a/ch32v003programmer/main/programmer.c
++++ b/ch32v003programmer/main/programmer.c
+@@ -1,3 +1,4 @@
++#include "sdkconfig.h"
+ #include <stdio.h>
+ #include <string.h>
+ #include "esp_system.h"
+@@ -12,7 +13,9 @@
+ #include "soc/gpio_struct.h"
+ #include "soc/gpio_reg.h"
+ #include "soc/io_mux_reg.h"
++#if CONFIG_IDF_TARGET_ESP32S2
+ #include "soc/dedic_gpio_reg.h"
++#endif
+ #include "soc/dport_access.h"
+ #include "soc/gpio_sig_map.h"
+ #include "soc/rtc.h"
+@@ -35,13 +38,18 @@
+ #include "rom/lldesc.h"
+ #include "soc/rtc_cntl_reg.h"
+ #include "soc/rtc.h"
++#if CONFIG_IDF_TARGET_ESP32S2
+ #include "soc/regi2c_apll.h"
++#endif
+ #include "hal/regi2c_ctrl_ll.h"
+ #include "esp_private/periph_ctrl.h"
+ #include "esp_private/regi2c_ctrl.h"
+ #include "hal/clk_tree_ll.h"
+ 
+ #include "pindefs.h"
++#if CONFIG_IDF_TARGET_ESP32S3
++#include "driver/dedic_gpio.h"
++#endif
+ #include "rgb.h"
+ #include "settings.h"
+ 
+@@ -70,7 +78,7 @@ int retisready = 0;
+ 
+ void sandbox_main()
+ {
+-	REG_WRITE( IO_MUX_REG(SWIO_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S );  //Additional pull-up, 10mA drive.  Optional: 10k pull-up resistor. This is the actual SWIO.
++	REG_WRITE( IO_MUX_REG(SWIO_PIN), PIN_FUNC_GPIO<<MCU_SEL_S | 1<<FUN_IE_S | 1<<FUN_PU_S | SWIO_DRV<<FUN_DRV_S );  //Additional pull-up, 10mA drive.  Optional: 10k pull-up resistor. This is the actual SWIO.
+ 	REG_WRITE( IO_MUX_REG(SWCLK_PIN), 1<<FUN_IE_S | 1<<FUN_PU_S | 1<<FUN_DRV_S );  //Additional pull-up, 10mA drive.  Optional: 10k pull-up resistor. This is the actual SWCLK.
+ 	REG_WRITE( IO_MUX_REG(VDD3V3_EN_PIN), 1<<FUN_IE_S | 1<<FUN_PD_S | 3<<FUN_DRV_S );  //VCC for part 40mA drive.
+ 	REG_WRITE( IO_MUX_REG(VDD5V_EN_PIN), 1<<FUN_IE_S | 1<<FUN_PD_S | 3<<FUN_DRV_S );  //5V for part 40mA drive.
+@@ -82,8 +90,32 @@ void sandbox_main()
+ 	GPIO.out_w1ts = 1<<SWCLK_PU_PIN;
+ 	GPIO.enable_w1ts = 1<<SWCLK_PU_PIN;
+ 
++#if CONFIG_IDF_TARGET_ESP32S3
++	{
++		// Route SWIO through dedicated GPIO channel 0 (see funprog_port.h).
++		static dedic_gpio_bundle_handle_t swio_bundle;
++		int swio_gpios[1] = { SWIO_PIN };
++		dedic_gpio_bundle_config_t cfg = {
++			.gpio_array = swio_gpios, .array_size = 1,
++			.flags = { .in_en = 1, .out_en = 1 },
++		};
++		ESP_ERROR_CHECK( dedic_gpio_new_bundle( &cfg, &swio_bundle ) );
++		uint32_t om = 0, im = 0;
++		dedic_gpio_get_out_mask( swio_bundle, &om );
++		dedic_gpio_get_in_mask( swio_bundle, &im );
++		uprintf( "SWIO dedicated GPIO out mask %lx in mask %lx\n", (unsigned long)om, (unsigned long)im );
++		REG_WRITE( IO_MUX_REG(SWIO_PIN), PIN_FUNC_GPIO<<MCU_SEL_S | 1<<FUN_IE_S | 1<<FUN_PU_S | SWIO_DRV<<FUN_DRV_S );
++		// The dedicated GPIO signal has no output-enable of its own. Make the
++		// GPIO_ENABLE register control the pin's output enable, so that
++		// GPIO.enable_w1tc releases SWIO for the target to answer.
++		GPIO.func_out_sel_cfg[SWIO_PIN].oen_sel = 1;
++		SWIO_OUT_HI();
++	}
++#endif
+ 	memset( &state, 0, sizeof( state ) );
++#if defined(UPDI_SUPPORT) && UPDI_SUPPORT
+ 	memset( &updi, 0, sizeof( updi ) );
++#endif
+ 	state.pinmaskD = 1<<SWIO_PIN;
+ 	state.pinmaskC = 1<<SWCLK_PIN;
+ 
+@@ -97,7 +129,7 @@ void sandbox_main()
+ #if defined(UPDI_SUPPORT) && UPDI_SUPPORT
+ 	updi.pinmask = ( 1<<SWIO_PIN );
+ 	updi.pinmaskpower = pinmaskpower;
+-	GPIO.out_w1ts = state.pinmaskD;
++	SWIO_OUT_HI();
+ 	GPIO.enable_w1ts = state.pinmaskD;
+ 	updi.clocks_per_bit = UPDIComputeClocksPerBit( m.freq_mhz, 115200 );
+ #endif
+diff --git a/ch32v003programmer/main/rgb.h b/ch32v003programmer/main/rgb.h
+new file mode 100644
+index 0000000..caa4cfa
+--- /dev/null
++++ b/ch32v003programmer/main/rgb.h
+@@ -0,0 +1,6 @@
++// rgb.h - RGB LED stubs. This port has no RGB LEDs (ENABLE_RGB 0).
++#ifndef RGB_H
++#define RGB_H
++#include <stdint.h>
++static inline void leds_set_max_brightness( uint8_t b ) { (void)b; }
++#endif
+diff --git a/ch32v003programmer/main/settings.h b/ch32v003programmer/main/settings.h
+new file mode 100644
+index 0000000..636afd5
+--- /dev/null
++++ b/ch32v003programmer/main/settings.h
+@@ -0,0 +1,15 @@
++// settings.h - persistent programmer settings (missing upstream; reconstructed).
++#ifndef SETTINGS_H
++#define SETTINGS_H
++#include "nvs_flash.h"
++#include "nvs.h"
++extern nvs_handle_t storage;
++extern uint8_t settings;
++#define SETTING_UART_BIT       (1<<0)
++#define SETTING_ANIMATION_BIT  (1<<1)
++#define DEFAULT_SETTINGS       0
++#define GET_UART_SETTING       (!!(settings & SETTING_UART_BIT))
++#define SET_UART_SETTING(x)    do { if(x) settings |= SETTING_UART_BIT; else settings &= ~SETTING_UART_BIT; } while(0)
++#define GET_ANIMATION_SETTING  (!!(settings & SETTING_ANIMATION_BIT))
++#define SET_ANIMATION_SETTING(x) do { if(x) settings |= SETTING_ANIMATION_BIT; else settings &= ~SETTING_ANIMATION_BIT; } while(0)
++#endif
+diff --git a/ch32v003programmer/sdkconfig.defaults b/ch32v003programmer/sdkconfig.defaults
+new file mode 100644
+index 0000000..bbb3959
+--- /dev/null
++++ b/ch32v003programmer/sdkconfig.defaults
+@@ -0,0 +1,43 @@
++CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
++CONFIG_ESPTOOLPY_FLASHSIZE="4MB"
++CONFIG_PARTITION_TABLE_CUSTOM=y
++CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
++CONFIG_PARTITION_TABLE_FILENAME="partitions.csv"
++CONFIG_PARTITION_TABLE_OFFSET=0x8000
++CONFIG_PARTITION_TABLE_MD5=y
++CONFIG_COMPILER_OPTIMIZATION_PERF=y
++CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_ENABLE=y
++CONFIG_COMPILER_OPTIMIZATION_ASSERTION_LEVEL=2
++CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
++CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ=240
++CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
++CONFIG_ESP_SYSTEM_PANIC_REBOOT_DELAY_SECONDS=0
++CONFIG_ESP_TASK_WDT_EN=y
++CONFIG_FREERTOS_UNICORE=y
++CONFIG_FREERTOS_HZ=100
++CONFIG_ULP_COPROC_ENABLED=y
++CONFIG_ULP_COPROC_TYPE_RISCV=y
++CONFIG_ULP_COPROC_RESERVE_MEM=8168
++CONFIG_ULP_RISCV_I2C_RW_TIMEOUT=500
++CONFIG_TINYUSB_DEBUG_LEVEL=0
++CONFIG_TINYUSB_MODE_SLAVE=y
++CONFIG_TINYUSB_TASK_PRIORITY=5
++CONFIG_TINYUSB_TASK_STACK_SIZE=4096
++CONFIG_TINYUSB_TASK_AFFINITY_NO_AFFINITY=y
++CONFIG_TINYUSB_TASK_AFFINITY=0x7FFFFFFF
++CONFIG_TINYUSB_DESC_CUSTOM_VID=0x303a
++CONFIG_TINYUSB_DESC_CUSTOM_PID=0x4004
++CONFIG_TINYUSB_DESC_BCD_DEVICE=0x0100
++CONFIG_TINYUSB_DESC_MANUFACTURER_STRING="cnlohr"
++CONFIG_TINYUSB_DESC_PRODUCT_STRING="esp32s2 programmer"
++CONFIG_TINYUSB_DESC_SERIAL_STRING="s2-ch32xx-pgm-v0"
++CONFIG_TINYUSB_DESC_CDC_STRING="Espressif CDC Device"
++CONFIG_TINYUSB_CDC_ENABLED=y
++CONFIG_TINYUSB_CDC_COUNT=1
++CONFIG_TINYUSB_CDC_RX_BUFSIZE=512
++CONFIG_TINYUSB_CDC_TX_BUFSIZE=512
++CONFIG_TINYUSB_MIDI_COUNT=1
++CONFIG_TINYUSB_HID_COUNT=1
++CONFIG_TINYUSB_DFU_MODE_NONE=y
++CONFIG_TINYUSB_NET_MODE_NONE=y
++CONFIG_TINYUSB_VENDOR_COUNT=0
+diff --git a/ch32v003programmer/ch32fun/minichlink/funprog/funprog_logic.h b/ch32v003programmer/ch32fun/minichlink/funprog/funprog_logic.h
+index 01d1f16..1b4e8d0 100644
+--- a/ch32v003programmer/ch32fun/minichlink/funprog/funprog_logic.h
++++ b/ch32v003programmer/ch32fun/minichlink/funprog/funprog_logic.h
+@@ -23,6 +23,8 @@ void SwitchMode( uint8_t ** liptr, uint8_t ** lretbuffptr )
+ 	FUN_PRINTF_DEBUG( "Changing programming mode to %d\n", programmer_mode );
+ }
+ 
++static uint8_t stage_block[64];
++
+ static void HandleCommandBuffer( uint8_t * buffer, uint16_t reqlen, uint8_t* ret_buffer, size_t ret_size )
+ {
+ 	// buffer[0] is the request ID.
+@@ -202,6 +204,31 @@ static void HandleCommandBuffer( uint8_t * buffer, uint16_t reqlen, uint8_t* ret
+ 				// case 0x11:
+ 					//Set clock
+ 					// break;
++				case 0x14: // Stage page data: [off][len][data...] (ESP32-S3 port)
++				{
++					int rem = reqlen - (iptr - buffer);
++					if( rem >= 2 )
++					{
++						int soff = iptr[0], slen = iptr[1];
++						if( rem >= 2 + slen && soff + slen <= 64 )
++							memcpy( stage_block + soff, iptr + 2, slen );
++						iptr += 2 + slen;
++					}
++					else iptr = buffer + reqlen;
++					break;
++				}
++				case 0x15: // Write staged page: [addr4][erase]
++				{
++					int rem = reqlen - (iptr - buffer);
++					if( rem >= 5 )
++					{
++						int r = WriteBlock( &state, iptr[0] | (iptr[1]<<8) | (iptr[2]<<16) | (iptr[3]<<24), stage_block, 64, iptr[4] );
++						iptr += 5;
++						*(retbuffptr++) = r;
++					}
++					else iptr = buffer + reqlen;
++					break;
++				}
+ 				case 0x12: //WriteBlock
+ 					if( remain >= 70 )
+ 					{
+diff --git a/ch32v003programmer/ch32fun/minichlink/funprog/funprog_rvswdio.h b/ch32v003programmer/ch32fun/minichlink/funprog/funprog_rvswdio.h
+index d2d6cab..72f01ff 100644
+--- a/ch32v003programmer/ch32fun/minichlink/funprog/funprog_rvswdio.h
++++ b/ch32v003programmer/ch32fun/minichlink/funprog/funprog_rvswdio.h
+@@ -190,6 +190,7 @@ static int InitializeSWDSWIO( struct SWIOState * iss )
+ 		// See if we can see a chip here...
+ 		uint32_t value = 0;
+ 		int readdm = MCFReadReg32( iss, DMCFGR, &value );
++		FUN_PRINTF_DEBUG( "SWIO probe: readdm=%d DMCFGR=%08lx\n", readdm, (unsigned long)value );
+ 		if( readdm == 0 && ( value & 0xffff0000 ) == ( 0x5aa50000 ) )
+ 		{
+ 			FUN_PRINTF_DEBUG( "Found RVSWIO interface.\n" );
