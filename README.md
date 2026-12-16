@@ -1,8 +1,42 @@
-# ESP32-S3 port
+# ESPRVD: program a CH32V003 with an ESP32-S3
 
-This fork adds an ESP32-S3 based CH32V003 programmer in [`esp32s3/`](esp32s3/README.md): how to wire an ESP32-S3 DevKitC to a CH32V003, the programmer firmware patch, and scripts to flash a target. The original PicoRVD (RP2040) code below is unchanged.
+Flash a WCH CH32V003 with an ESP32-S3 DevKitC that you may already have, instead of buying a WCH-LinkE.
 
-# PicoRVD 
+The CH32V003 is a small, very cheap RISC-V microcontroller that JLCPCB stocks as a basic part. It runs from 2.7 V to 5.5 V, so it can sit directly on a 5 V rail. Its only programming interface is WCH's single-wire debug pin (SWIO), which normally needs a WCH-LinkE. This repository makes an ESP32-S3 speak that protocol, so you can program the chip with `minichlink` from [ch32fun](https://github.com/cnlohr/ch32fun).
+
+## Quick start
+
+1. Wire the ESP32-S3 to the CH32V003:
+
+   | ESP32-S3 | CH32V003 |
+   |---|---|
+   | GPIO6 | SWIO (PD1) |
+   | GPIO11 | VDD (the S3 switches the target power) |
+   | GND | VSS |
+   | 1 kΩ | between SWIO and the target VDD |
+
+2. Load the programmer onto the S3: hold BOOT, plug in the native USB port, run `esp32s3/setup-programmer.sh` (needs ESP-IDF 5.2), then replug without BOOT.
+3. Flash your image: `esp32s3/flash.sh image.bin`. It erases, writes, reads back, compares and reboots the target.
+
+See [`esp32s3/README.md`](esp32s3/README.md) for wiring notes, what the port changes and troubleshooting.
+
+## How it works
+
+The programmer firmware is the ch32fun "funprog" programmer for the ESP32-S2 (from [esp32s2-cookbook](https://github.com/cnlohr/esp32s2-cookbook)), ported to the ESP32-S3:
+
+- SWIO is driven with the S3 dedicated GPIO instructions, fast enough to sample the target reply.
+- The SWIO pad runs at 10 mA drive with tuned timing.
+- Flash pages go over USB in 32-byte parts, because the S3 loses the second packet of longer USB reports.
+- The S3 can power-cycle the target and halt it before its own code runs, so a target whose firmware takes the SWIO pin can still be recovered.
+
+## Credits
+
+- [ch32fun](https://github.com/cnlohr/ch32fun) and [esp32s2-cookbook](https://github.com/cnlohr/esp32s2-cookbook) by CNLohr (MIT): `minichlink` and the funprog programmer this port is based on.
+- [PicoRVD](https://github.com/aappleby/picorvd) by aappleby (MIT): this repository is a fork of it. The original RP2040 code and README are below, unchanged.
+
+---
+
+# PicoRVD (original README) 
 
 This repo contains a GDB-compatible remote debug interface for the RISC-V based CH32V003 series of chips by WinChipHead.
 
