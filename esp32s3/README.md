@@ -20,6 +20,8 @@ The programmer firmware is the ch32fun "funprog" programmer for the ESP32-S2 fro
 
 ## Wiring
 
+![ESP32-S3 DevKitC to CH32V003 wiring](wiring.svg)
+
 | ESP32-S3 | CH32V003 |
 |---|---|
 | GPIO6 | SWIO (PD1) |

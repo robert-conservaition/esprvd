@@ -8,6 +8,9 @@ The CH32V003 is a small, very cheap RISC-V microcontroller that JLCPCB stocks an
 
 1. Wire the ESP32-S3 to the CH32V003:
 
+   ![ESP32-S3 DevKitC to CH32V003 wiring](esp32s3/wiring.svg)
+
+
    | ESP32-S3 | CH32V003 |
    |---|---|
    | GPIO6 | SWIO (PD1) |
