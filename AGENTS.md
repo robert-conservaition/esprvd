@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Instructions for a coding agent that sets up an ESP32-S3 as a CH32V003 programmer and flashes a target. Read `esp32s3/README.md` for the details behind each step.
+Instructions for a coding agent that clones https://github.com/robert-conservaition/esprvd.git (if needed) and sets up an ESP32-S3 as a CH32V003 programmer and flashes a target. Read `esp32s3/README.md` for the details behind each step.
 
 ## Goal
 

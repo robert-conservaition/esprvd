@@ -22,10 +22,10 @@ See [`esp32s3/README.md`](esp32s3/README.md) for wiring notes, what the port cha
 
 ### Set it up with a coding agent
 
-Copy this into your coding agent (for example Claude Code) from a clone of this repository:
+Paste this one line into your coding agent (for example Claude Code). No clone needed:
 
 ```text
-Follow AGENTS.md in this repository to set up my ESP32-S3 as a CH32V003 programmer and flash <path/to/image.bin> to my CH32V003. Ask me before each step that needs me to wire, press buttons or replug hardware.
+Clone https://github.com/robert-conservaition/esprvd.git, then follow its AGENTS.md to set up my ESP32-S3 as a CH32V003 programmer and flash <path/to/image.bin> to my CH32V003; ask me whenever I need to wire, press a button or replug hardware.
 ```
 
 ## How it works
