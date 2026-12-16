@@ -2,7 +2,7 @@
 
 Flash a WCH CH32V003 with an ESP32-S3 DevKitC that you may already have, instead of buying a WCH-LinkE.
 
-The CH32V003 is a small, very cheap RISC-V microcontroller that JLCPCB stocks as a basic part. It runs from 2.7 V to 5.5 V, so it can sit directly on a 5 V rail. Its only programming interface is WCH's single-wire debug pin (SWIO), which normally needs a WCH-LinkE. This repository makes an ESP32-S3 speak that protocol, so you can program the chip with `minichlink` from [ch32fun](https://github.com/cnlohr/ch32fun).
+The CH32V003 is a small, very cheap RISC-V microcontroller that JLCPCB stocks and can assemble. It runs from 2.7 V to 5.5 V, so it can sit directly on a 5 V rail. Its only programming interface is WCH's single-wire debug pin (SWIO), which normally needs a WCH-LinkE. This repository makes an ESP32-S3 speak that protocol, so you can program the chip with `minichlink` from [ch32fun](https://github.com/cnlohr/ch32fun).
 
 ## Quick start
 
