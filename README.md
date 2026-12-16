@@ -20,6 +20,14 @@ The CH32V003 is a small, very cheap RISC-V microcontroller that JLCPCB stocks an
 
 See [`esp32s3/README.md`](esp32s3/README.md) for wiring notes, what the port changes and troubleshooting.
 
+### Set it up with a coding agent
+
+Copy this into your coding agent (for example Claude Code) from a clone of this repository:
+
+```text
+Follow AGENTS.md in this repository to set up my ESP32-S3 as a CH32V003 programmer and flash <path/to/image.bin> to my CH32V003. Ask me before each step that needs me to wire, press buttons or replug hardware.
+```
+
 ## How it works
 
 The programmer firmware is the ch32fun "funprog" programmer for the ESP32-S2 (from [esp32s2-cookbook](https://github.com/cnlohr/esp32s2-cookbook)), ported to the ESP32-S3:
